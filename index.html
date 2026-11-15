@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gasoil">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0C6B5B">
+<title>Suivi Gasoil</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout : une colonne pour téléphone. Résumé (conso) en haut, saisie du plein, puis historique. */
+:root{
+  --bg:#EEF1F0;
+  --surface:#FFFFFF;
+  --ink:#13211E;
+  --muted:#5C6B67;
+  --line:#D5DCDA;
+  --accent:#0C6B5B;
+  --accent-ink:#FFFFFF;
+  --pump:#D99A00;
+  --pump-soft:#FBF1D3;
+  --bad:#B3361F;
+  --good:#1F7A45;
+  --font-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --font-body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1615;--surface:#172220;--ink:#E8EFED;--muted:#93A39F;--line:#2A3936;
+    --accent:#3FC4A8;--accent-ink:#06211C;--pump:#F0B93A;--pump-soft:#33290D;
+    --bad:#F08A72;--good:#6FD197;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1615;--surface:#172220;--ink:#E8EFED;--muted:#93A39F;--line:#2A3936;
+  --accent:#3FC4A8;--accent-ink:#06211C;--pump:#F0B93A;--pump-soft:#33290D;
+  --bad:#F08A72;--good:#6FD197;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
+.wrap{max-width:520px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{font-family:var(--font-display);font-weight:700;font-size:30px;letter-spacing:.01em;margin:0;text-transform:uppercase}
+h2{font-family:var(--font-display);font-weight:600;font-size:20px;margin:0;text-transform:uppercase;letter-spacing:.03em}
+.car{font-size:14px;font-weight:500;color:var(--muted);margin-top:2px}
+.status{font-size:13px;color:var(--muted);text-align:right}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+
+/* Résumé */
+.hero{border-top:5px solid var(--pump)}
+.hero-main{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.big{font-family:var(--font-display);font-weight:700;font-size:64px;line-height:.95;font-variant-numeric:tabular-nums}
+.big small{font-size:22px;font-weight:600;color:var(--muted);margin-left:6px}
+.trend{font-size:14px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--pump-soft);white-space:nowrap}
+.trend.up{color:var(--bad)}.trend.down{color:var(--good)}.trend.flat{color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile b{font-family:var(--font-display);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:12px;color:var(--muted)}
+svg.chart{width:100%;height:110px;display:block}
+.chart-cap{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+.example-note{font-size:13px;background:var(--pump-soft);border-radius:8px;padding:8px 10px}
+
+/* Formulaire */
+form{display:flex;flex-direction:column;gap:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:13px;font-weight:500;color:var(--muted)}
+input{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%;min-width:0;font-variant-numeric:tabular-nums}
+input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-offset:2px}
+.btn{font:inherit;font-family:var(--font-display);font-size:20px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:14px;cursor:pointer}
+.btn:disabled{opacity:.6}
+.calc{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--pump-soft);border-radius:10px;padding:10px 12px}
+.calc span{font-size:14px;font-weight:500}
+.calc b{font-family:var(--font-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.error{font-size:14px;color:var(--bad);font-weight:500;margin:0}
+.error:empty{display:none}
+
+/* Historique */
+.list{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:0}
+.row .date{font-weight:600}
+.row .km{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row .conso{font-family:var(--font-display);font-size:24px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;line-height:1.1}
+.row .conso small{font-size:13px;color:var(--muted);font-weight:500}
+.row .detail{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.del{font:inherit;font-size:13px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:5px 10px;cursor:pointer;justify-self:end}
+.del.confirm{border-color:var(--bad);color:var(--bad);font-weight:600}
+.tag{display:inline-block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;background:var(--pump-soft);border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+@media (max-width:340px){.tiles{grid-template-columns:1fr 1fr}.big{font-size:52px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Suivi Gasoil</h1>
+      <div class="car">Renault Mégane Classic 1996 · 7 CV</div>
+    </div>
+    <div class="status" id="status">Chargement…</div>
+  </header>
+
+  <section class="card hero" aria-labelledby="h-resume">
+    <div class="hero-main">
+      <div>
+        <div class="label" id="h-resume">Consommation moyenne</div>
+        <div class="big"><span id="avg">—</span><small>L/100 km</small></div>
+      </div>
+      <div class="trend flat" id="trend">—</div>
+    </div>
+    <div id="exampleNote" class="example-note" hidden>Chiffres d'exemple. Ils disparaissent dès votre premier plein enregistré.</div>
+    <div>
+      <svg class="chart" id="chart" viewBox="0 0 320 110" preserveAspectRatio="none" role="img" aria-label="Consommation à chaque plein"></svg>
+      <div class="chart-cap"><span id="capL"></span><span id="capR"></span></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b id="tMonth">—</b><span>DH ce mois</span></div>
+      <div class="tile"><b id="tKm">—</b><span>DH par km</span></div>
+      <div class="tile"><b id="tPrice">—</b><span>DH/L dernier plein</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-add">
+    <h2 id="h-add">Nouveau plein</h2>
+    <form id="form" novalidate>
+      <div class="grid">
+        <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" required></div>
+        <div class="field"><label for="f-km">Compteur (km)</label><input id="f-km" type="text" inputmode="decimal" placeholder="ex. 84 250" autocomplete="off"></div>
+        <div class="field"><label for="f-prix">Prix du litre (DH)</label><input id="f-prix" type="text" inputmode="decimal" placeholder="ex. 11,30" autocomplete="off"></div>
+        <div class="field"><label for="f-montant">Montant payé (DH)</label><input id="f-montant" type="text" inputmode="decimal" placeholder="ex. 480" autocomplete="off"></div>
+      </div>
+      <div class="calc" aria-live="polite"><span>Litres calculés</span><b id="calc">—</b></div>
+      <p class="error" id="error" role="alert"></p>
+      <button class="btn" id="submit" type="submit">Enregistrer le plein</button>
+      <p class="hint">Les litres sont calculés tout seuls : montant ÷ prix du litre. La consommation est calculée entre deux passages à la pompe.</p>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="h-hist">
+    <h2 id="h-hist">Historique</h2>
+    <ul class="list" id="list"></ul>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var LS_KEY="suivi-gasoil-pleins";
+  var db=null, entries=[], loaded=false, confirmId=null, confirmTimer=null;
+
+  function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+  function daysAgo(n){var d=new Date();d.setDate(d.getDate()-n);return iso(d);}
+  var EXAMPLES=[
+    {id:"ex1",date:daysAgo(45),km:82140,litres:44.0,montant:497},
+    {id:"ex2",date:daysAgo(34),km:82865,litres:43.2,montant:488},
+    {id:"ex3",date:daysAgo(22),km:83540,litres:41.6,montant:470},
+    {id:"ex4",date:daysAgo(11),km:84250,litres:45.1,montant:510},
+    {id:"ex5",date:daysAgo(2),km:84930,litres:42.3,montant:478}
+  ];
+
+  var $=function(id){return document.getElementById(id);};
+  function num(s){var v=parseFloat(String(s).replace(/\s/g,"").replace(",","."));return isFinite(v)?v:NaN;}
+  function fmt(v,dec){return v.toLocaleString("fr-FR",{minimumFractionDigits:dec,maximumFractionDigits:dec});}
+  function fmtDate(s){var p=s.split("-");var d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"});}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+
+  /* Calcul pur : trie par compteur, conso de chaque plein = litres / distance depuis le plein précédent. */
+  function compute(list){
+    var rows=list.slice().sort(function(a,b){return a.km-b.km;});
+    var totL=0,totD=0,totM=0;
+    for(var i=0;i<rows.length;i++){
+      var r=rows[i]=Object.assign({},rows[i]);
+      r.conso=null;r.dist=null;
+      if(i>0){
+        var d=r.km-rows[i-1].km;
+        if(d>0){r.dist=d;r.conso=r.litres/d*100;totL+=r.litres;totD+=d;totM+=(r.montant||0);}
+      }
+    }
+    var now=new Date(),ym=iso(now).slice(0,7),month=0;
+    rows.forEach(function(r){if(r.date.slice(0,7)===ym)month+=(r.montant||0);});
+    var last=rows[rows.length-1];
+    return {rows:rows,avg:totD>0?totL/totD*100:null,perKm:totD>0&&totM>0?totM/totD:null,month:month,
+      price:last&&last.montant>0&&last.litres>0?last.montant/last.litres:null};
+  }
+
+  function drawChart(points){
+    var svg=$("chart"),W=320,H=110,pad=10;
+    if(points.length<2){
+      svg.innerHTML='<text x="160" y="58" text-anchor="middle" font-size="13" fill="var(--muted)" font-family="var(--font-body)">Le graphique apparaît après 3 pleins</text>';
+      $("capL").textContent="";$("capR").textContent="";return;
+    }
+    var vals=points.map(function(p){return p.conso;});
+    var min=Math.min.apply(null,vals),max=Math.max.apply(null,vals);
+    if(max-min<0.2){max+=0.1;min-=0.1;}
+    var x=function(i){return pad+i*(W-2*pad)/(points.length-1);};
+    var y=function(v){return pad+(max-v)*(H-2*pad)/(max-min);};
+    var line=points.map(function(p,i){return (i?"L":"M")+x(i).toFixed(1)+" "+y(p.conso).toFixed(1);}).join(" ");
+    var area=line+" L"+x(points.length-1).toFixed(1)+" "+H+" L"+x(0).toFixed(1)+" "+H+" Z";
+    var grid="";
+    [min,(min+max)/2,max].forEach(function(v){grid+='<line x1="0" x2="'+W+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>';});
+    var li=points.length-1;
+    svg.innerHTML=grid+'<path d="'+area+'" fill="var(--accent)" opacity=".12"/>'+
+      '<path d="'+line+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+      '<circle cx="'+x(li).toFixed(1)+'" cy="'+y(points[li].conso).toFixed(1)+'" r="4.5" fill="var(--pump)" stroke="var(--surface)" stroke-width="2"/>';
+    $("capL").textContent="Min "+fmt(Math.min.apply(null,vals),1)+" · Max "+fmt(Math.max.apply(null,vals),1)+" L/100";
+    $("capR").textContent=points.length+" derniers pleins";
+  }
+
+  function render(){
+    var isExample=loaded&&entries.length===0;
+    var c=compute(isExample?EXAMPLES:entries);
+    $("exampleNote").hidden=!isExample;
+    $("avg").textContent=c.avg!=null?fmt(c.avg,1):"—";
+    $("tMonth").textContent=fmt(c.month,0);
+    $("tKm").textContent=c.perKm!=null?fmt(c.perKm,2):"—";
+    $("tPrice").textContent=c.price!=null?fmt(c.price,2):"—";
+    /* Reprend le prix du dernier plein pour éviter de le retaper */
+    var fp=$("f-prix");
+    if(!isExample&&c.price!=null&&fp.value===""&&document.activeElement!==fp){fp.value=fmt(c.price,2);updateCalc();}
+
+    var withConso=c.rows.filter(function(r){return r.conso!=null;});
+    var t=$("trend");t.className="trend flat";
+    if(withConso.length>=2&&c.avg!=null){
+      var lastC=withConso[withConso.length-1].conso,diff=lastC-c.avg;
+      if(Math.abs(diff)<0.15){t.textContent="Dernier plein : stable";}
+      else if(diff>0){t.textContent="Dernier plein : +"+fmt(diff,1)+" L";t.className="trend up";}
+      else{t.textContent="Dernier plein : −"+fmt(-diff,1)+" L";t.className="trend down";}
+    }else if(c.rows.length===1){t.textContent="Encore 1 plein pour calculer";}
+    else{t.textContent="—";}
+    drawChart(withConso.slice(-12));
+
+    var html="";
+    c.rows.slice().reverse().forEach(function(r){
+      var price=r.montant>0&&r.litres>0?" · "+fmt(r.montant/r.litres,2)+" DH/L":"";
+      html+='<li class="row"><div><span class="date">'+esc(fmtDate(r.date))+'</span>'+(isExample?'<span class="tag">Exemple</span>':'')+
+        '<div class="km">'+fmt(r.km,0)+' km'+(r.dist?' · +'+fmt(r.dist,0)+' km':'')+'</div></div>'+
+        '<div class="conso">'+(r.conso!=null?fmt(r.conso,1)+' <small>L/100</small>':'<small>premier plein</small>')+'</div>'+
+        '<div class="detail">'+fmt(r.litres,1)+' L'+(r.montant>0?' · '+fmt(r.montant,0)+' DH':'')+price+'</div>'+
+        (isExample?'<span></span>':'<button type="button" class="del'+(confirmId===r.id?' confirm':'')+'" data-id="'+esc(r.id)+'">'+(confirmId===r.id?'Confirmer la suppression':'Supprimer')+'</button>')+
+        '</li>';
+    });
+    $("list").innerHTML=html||'<li class="row"><div class="detail">Aucun plein enregistré.</div></li>';
+  }
+
+  /* Stockage local (secours quand le compte n'est pas joignable) */
+  function lsLoad(){try{var v=JSON.parse(localStorage.getItem(LS_KEY)||"[]");return Array.isArray(v)?v:[];}catch(e){return [];}}
+  function lsSave(){try{localStorage.setItem(LS_KEY,JSON.stringify(entries));return true;}catch(e){return false;}}
+  function localMode(){
+    db=null;entries=lsLoad();loaded=true;
+    $("status").textContent="Enregistré sur cet appareil uniquement";
+    render();
+  }
+
+  function clean(d,id){
+    return {id:id,date:typeof d.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)?d.date:iso(new Date()),
+      km:+d.km||0,litres:+d.litres||0,montant:+d.montant||0};
+  }
+
+  function start(){
+    $("f-date").value=iso(new Date());
+    render();
+    var c=window.claude;
+    if(!c||typeof c.use!=="function"){localMode();return;}
+    var slow=setTimeout(function(){if(!loaded){$("status").textContent="Connexion lente, données pas encore chargées";}},10000);
+    c.use("db").then(function(ns){
+      if(!ns){clearTimeout(slow);localMode();return;}
+      db=ns;
+      db.collection("pleins").onSnapshot(function(snap){
+        entries=snap.docs.map(function(d){return clean(d.data()||{},d.id);});
+        loaded=true;
+        if(!snap.metadata.fromCache){clearTimeout(slow);$("status").textContent="Enregistré dans votre compte";}
+        else if($("status").textContent==="Chargement…"){$("status").textContent="Synchronisation…";}
+        render();
+      },function(){clearTimeout(slow);localMode();});
+    }).catch(function(){clearTimeout(slow);localMode();});
+  }
+
+  $("form").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var err=$("error");err.textContent="";
+    var date=$("f-date").value,km=num($("f-km").value),prix=num($("f-prix").value),montant=num($("f-montant").value);
+    if(!date){err.textContent="Choisissez la date du plein.";return;}
+    if(!(km>0)){err.textContent="Entrez le kilométrage affiché au compteur, par exemple 84250.";return;}
+    if(!(prix>0)){err.textContent="Entrez le prix du litre en DH, par exemple 11,30.";return;}
+    if(!(montant>0)){err.textContent="Entrez le montant payé en DH, par exemple 480.";return;}
+    var litres=Math.round(montant/prix*100)/100;
+    if(entries.some(function(e){return e.km===km;})){err.textContent="Un plein existe déjà à ce kilométrage.";return;}
+    var rec={date:date,km:km,litres:litres,montant:montant,createdAt:Date.now()};
+    var btn=$("submit");btn.disabled=true;
+    function done(){btn.disabled=false;$("f-km").value="";$("f-montant").value="";$("f-date").value=iso(new Date());updateCalc();}
+    if(db){
+      db.collection("pleins").doc().set(rec).then(done).catch(function(e){
+        btn.disabled=false;
+        err.textContent=e&&e.code==="quota_exceeded"?"Espace plein : supprimez d'anciens pleins puis réessayez.":"Le plein n'a pas pu être enregistré. Vérifiez la connexion puis réessayez.";
+      });
+    }else{
+      rec.id="l"+Date.now();entries.push(rec);
+      if(!lsSave()){entries.pop();btn.disabled=false;err.textContent="Ce navigateur refuse l'enregistrement. Ouvrez la page dans l'application Claude.";return;}
+      done();render();
+    }
+  });
+
+  function updateCalc(){
+    var p=num($("f-prix").value),m=num($("f-montant").value);
+    $("calc").textContent=p>0&&m>0?fmt(m/p,2)+" L":"—";
+  }
+  $("f-prix").addEventListener("input",updateCalc);
+  $("f-montant").addEventListener("input",updateCalc);
+
+  $("list").addEventListener("click",function(ev){
+    var b=ev.target.closest(".del");if(!b)return;
+    var id=b.getAttribute("data-id");
+    if(confirmId!==id){
+      confirmId=id;clearTimeout(confirmTimer);
+      confirmTimer=setTimeout(function(){confirmId=null;render();},4000);
+      render();return;
+    }
+    clearTimeout(confirmTimer);confirmId=null;
+    if(db){db.collection("pleins").doc(id).delete().catch(function(){$("error").textContent="La suppression a échoué. Réessayez.";});}
+    else{entries=entries.filter(function(e){return e.id!==id;});lsSave();render();}
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>
