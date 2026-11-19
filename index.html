@@ -2,13 +2,14 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gasoil">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#0C6B5B">
 <title>Suivi Gasoil</title>
+<script>try{var t=localStorage.getItem("suivi-gasoil-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -44,11 +45,13 @@
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
-.wrap{max-width:520px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+.wrap{max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 h1{font-family:var(--font-display);font-weight:700;font-size:30px;letter-spacing:.01em;margin:0;text-transform:uppercase}
 h2{font-family:var(--font-display);font-weight:600;font-size:20px;margin:0;text-transform:uppercase;letter-spacing:.03em}
 .car{font-size:14px;font-weight:500;color:var(--muted);margin-top:2px}
+.head-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.theme-btn{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;white-space:nowrap}
 .status{font-size:13px;color:var(--muted);text-align:right}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
 
@@ -107,7 +110,10 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       <h1>Suivi Gasoil</h1>
       <div class="car">Renault Mégane Classic 1996 · 7 CV</div>
     </div>
-    <div class="status" id="status">Chargement…</div>
+    <div class="head-right">
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Changer le thème">Auto</button>
+      <div class="status" id="status">Chargement…</div>
+    </div>
   </header>
 
   <section class="card hero" aria-labelledby="h-resume">
@@ -142,7 +148,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       <div class="calc" aria-live="polite"><span>Litres calculés</span><b id="calc">—</b></div>
       <p class="error" id="error" role="alert"></p>
       <button class="btn" id="submit" type="submit">Enregistrer le plein</button>
-      <p class="hint">Les litres sont calculés tout seuls : montant ÷ prix du litre. La consommation est calculée entre deux passages à la pompe.</p>
+      <p class="hint">Les litres sont calculés tout seuls : montant ÷ prix du litre. Pas besoin du plein complet : mettez le montant que vous voulez. Deux passages au même kilométrage sont additionnés.</p>
     </form>
   </section>
 
@@ -175,21 +181,31 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 
   /* Calcul pur : trie par compteur, conso de chaque plein = litres / distance depuis le plein précédent. */
+  var MERGE_KM=30,MIN_TRIP_KM=100,MIN_AVG_KM=200;
   function compute(list){
-    var rows=list.slice().sort(function(a,b){return a.km-b.km;});
+    /* Passages au même kilométrage = un seul passage (litres et montants additionnés). */
+    var sorted=list.slice().sort(function(a,b){return a.km-b.km||(a.createdAt||0)-(b.createdAt||0);});
+    var rows=[];
+    sorted.forEach(function(e){
+      var p=rows[rows.length-1];
+      if(p&&e.km-p.km<MERGE_KM){p.litres+=e.litres;p.montant+=(e.montant||0);p.id=e.id;p.count++;}
+      else rows.push(Object.assign({},e,{montant:e.montant||0,count:1}));
+    });
+    /* Sans plein complet : le gasoil mis à un passage est consommé jusqu'au passage suivant.
+       Conso d'un trajet = litres du passage précédent / km roulés depuis. */
     var totL=0,totD=0,totM=0;
     for(var i=0;i<rows.length;i++){
-      var r=rows[i]=Object.assign({},rows[i]);
+      var r=rows[i];
       r.conso=null;r.dist=null;
       if(i>0){
-        var d=r.km-rows[i-1].km;
-        if(d>0){r.dist=d;r.conso=r.litres/d*100;totL+=r.litres;totD+=d;totM+=(r.montant||0);}
+        var prev=rows[i-1],d=r.km-prev.km;
+        if(d>0){r.dist=d;if(d>=MIN_TRIP_KM)r.conso=prev.litres/d*100;totL+=prev.litres;totD+=d;totM+=prev.montant;}
       }
     }
     var now=new Date(),ym=iso(now).slice(0,7),month=0;
     rows.forEach(function(r){if(r.date.slice(0,7)===ym)month+=(r.montant||0);});
     var last=rows[rows.length-1];
-    return {rows:rows,avg:totD>0?totL/totD*100:null,perKm:totD>0&&totM>0?totM/totD:null,month:month,
+    return {rows:rows,totD:totD,avg:totD>=MIN_AVG_KM?totL/totD*100:null,perKm:totD>0&&totM>0?totM/totD:null,month:month,
       price:last&&last.montant>0&&last.litres>0?last.montant/last.litres:null};
   }
 
@@ -235,7 +251,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       if(Math.abs(diff)<0.15){t.textContent="Dernier plein : stable";}
       else if(diff>0){t.textContent="Dernier plein : +"+fmt(diff,1)+" L";t.className="trend up";}
       else{t.textContent="Dernier plein : −"+fmt(-diff,1)+" L";t.className="trend down";}
-    }else if(c.rows.length===1){t.textContent="Encore 1 plein pour calculer";}
+    }else if(c.rows.length>=1&&c.avg==null){t.textContent="Roulez encore "+fmt(MIN_AVG_KM-c.totD,0)+" km";}
     else{t.textContent="—";}
     drawChart(withConso.slice(-12));
 
@@ -244,8 +260,8 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       var price=r.montant>0&&r.litres>0?" · "+fmt(r.montant/r.litres,2)+" DH/L":"";
       html+='<li class="row"><div><span class="date">'+esc(fmtDate(r.date))+'</span>'+(isExample?'<span class="tag">Exemple</span>':'')+
         '<div class="km">'+fmt(r.km,0)+' km'+(r.dist?' · +'+fmt(r.dist,0)+' km':'')+'</div></div>'+
-        '<div class="conso">'+(r.conso!=null?fmt(r.conso,1)+' <small>L/100</small>':'<small>premier plein</small>')+'</div>'+
-        '<div class="detail">'+fmt(r.litres,1)+' L'+(r.montant>0?' · '+fmt(r.montant,0)+' DH':'')+price+'</div>'+
+        '<div class="conso">'+(r.conso!=null?fmt(r.conso,1)+' <small>L/100</small>':(r.dist?'<small>trajet trop court</small>':'<small>départ</small>'))+'</div>'+
+        '<div class="detail">'+fmt(r.litres,1)+' L'+(r.count>1?' ('+r.count+' passages)':'')+(r.montant>0?' · '+fmt(r.montant,0)+' DH':'')+price+'</div>'+
         (isExample?'<span></span>':'<button type="button" class="del'+(confirmId===r.id?' confirm':'')+'" data-id="'+esc(r.id)+'">'+(confirmId===r.id?'Confirmer la suppression':'Supprimer')+'</button>')+
         '</li>';
     });
@@ -294,7 +310,6 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
     if(!(prix>0)){err.textContent="Entrez le prix du litre en DH, par exemple 11,30.";return;}
     if(!(montant>0)){err.textContent="Entrez le montant payé en DH, par exemple 480.";return;}
     var litres=Math.round(montant/prix*100)/100;
-    if(entries.some(function(e){return e.km===km;})){err.textContent="Un plein existe déjà à ce kilométrage.";return;}
     var rec={date:date,km:km,litres:litres,montant:montant,createdAt:Date.now()};
     var btn=$("submit");btn.disabled=true;
     function done(){btn.disabled=false;$("f-km").value="";$("f-montant").value="";$("f-date").value=iso(new Date());updateCalc();}
@@ -316,6 +331,23 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   }
   $("f-prix").addEventListener("input",updateCalc);
   $("f-montant").addEventListener("input",updateCalc);
+
+  /* Thème : Auto (suit l'iPhone) → Clair → Sombre */
+  var THEMES=["auto","light","dark"],LABELS={auto:"Auto",light:"☀ Clair",dark:"☾ Sombre"},theme="auto";
+  try{var st=localStorage.getItem("suivi-gasoil-theme");if(st==="light"||st==="dark")theme=st;}catch(e){}
+  function applyTheme(){
+    var root=document.documentElement;
+    if(theme==="auto")root.removeAttribute("data-theme");else root.setAttribute("data-theme",theme);
+    $("themeBtn").textContent=LABELS[theme];
+    var dark=theme==="dark"||(theme==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
+    var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",dark?"#0E1615":"#EEF1F0");
+  }
+  $("themeBtn").addEventListener("click",function(){
+    theme=THEMES[(THEMES.indexOf(theme)+1)%3];
+    try{if(theme==="auto")localStorage.removeItem("suivi-gasoil-theme");else localStorage.setItem("suivi-gasoil-theme",theme);}catch(e){}
+    applyTheme();
+  });
+  applyTheme();
 
   $("list").addEventListener("click",function(ev){
     var b=ev.target.closest(".del");if(!b)return;
