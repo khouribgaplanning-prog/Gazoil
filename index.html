@@ -98,6 +98,24 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
 .row .detail{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .del{font:inherit;font-size:13px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:5px 10px;cursor:pointer;justify-self:end}
 .del.confirm{border-color:var(--bad);color:var(--bad);font-weight:600}
+.maint{display:flex;flex-direction:column;gap:0}
+.mrow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.mrow:first-child{border-top:0;padding-top:0}
+.mhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mname{font-weight:600}
+.pill{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.pill.ok{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.pill.soon{color:var(--pump);background:var(--pump-soft)}
+.pill.late{color:var(--surface);background:var(--bad)}
+.minfo{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.mbtn{font:inherit;font-size:14px;font-weight:600;color:var(--accent);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;align-self:flex-start}
+.mform{display:flex;flex-direction:column;gap:10px;background:var(--bg);border-radius:10px;padding:12px}
+.mform .grid input{background:var(--surface)}
+.mform-actions{display:flex;gap:10px}
+.mform-actions .btn{font-size:16px;padding:10px 14px;flex:1}
+.mform-actions .mbtn{align-self:auto}
 .tag{display:inline-block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;background:var(--pump-soft);border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
 @media (max-width:340px){.tiles{grid-template-columns:1fr 1fr}.big{font-size:52px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -134,6 +152,11 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       <div class="tile"><b id="tKm">—</b><span>DH par km</span></div>
       <div class="tile"><b id="tPrice">—</b><span>DH/L dernier plein</span></div>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-maint">
+    <h2 id="h-maint">Entretien</h2>
+    <div class="maint" id="maint"></div>
   </section>
 
   <section class="card" aria-labelledby="h-add">
@@ -233,6 +256,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   }
 
   function render(){
+    renderMaint();
     var isExample=loaded&&entries.length===0;
     var c=compute(isExample?EXAMPLES:entries);
     $("exampleNote").hidden=!isExample;
@@ -269,10 +293,76 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   }
 
   /* Stockage local (secours quand le compte n'est pas joignable) */
+  /* ---- Entretien ---- */
+  var LS_MAINT="suivi-gasoil-entretien";
+  var MAINT_TYPES=[
+    {key:"vidange",name:"Vidange + filtre à huile",def:{km:478315,date:"",interval:10000}},
+    {key:"distribution",name:"Courroie de distribution",def:{km:478332,date:"2026-03-10",interval:60000}}
+  ];
+  var maint={},maintOpen=null;
+  try{var mv=JSON.parse(localStorage.getItem(LS_MAINT)||"{}");if(mv&&typeof mv==="object")maint=mv;}catch(e){}
+  function mGet(k){var t=MAINT_TYPES.filter(function(x){return x.key===k;})[0];var v=maint[k]||{};
+    return {km:+v.km>0?+v.km:t.def.km,date:typeof v.date==="string"?v.date:t.def.date,interval:+v.interval>0?+v.interval:t.def.interval};}
+  function currentKm(){
+    var m=0;entries.forEach(function(e){if(e.km>m)m=e.km;});
+    MAINT_TYPES.forEach(function(t){var v=mGet(t.key);if(v.km>m)m=v.km;});
+    return m;
+  }
+  function renderMaint(){
+    var cur=currentKm(),html="";
+    MAINT_TYPES.forEach(function(t){
+      var v=mGet(t.key),next=v.km+v.interval,left=next-cur,done=Math.max(0,Math.min(1,(cur-v.km)/v.interval));
+      var cls=left<0?"late":left<=Math.min(1500,v.interval*0.15)?"soon":"ok";
+      var txt=left<0?"En retard de "+fmt(-left,0)+" km":"Encore "+fmt(left,0)+" km";
+      var color=cls==="late"?"var(--bad)":cls==="soon"?"var(--pump)":"var(--good)";
+      html+='<div class="mrow"><div class="mhead"><span class="mname">'+esc(t.name)+'</span><span class="pill '+cls+'">'+txt+'</span></div>'+
+        '<div class="bar"><i style="width:'+(done*100).toFixed(0)+'%;background:'+color+'"></i></div>'+
+        '<div class="minfo">Fait à '+fmt(v.km,0)+' km'+(v.date?' le '+esc(fmtDate(v.date)):'')+' · tous les '+fmt(v.interval,0)+' km · prochain à '+fmt(next,0)+' km</div>';
+      if(maintOpen===t.key){
+        html+='<form class="mform" data-key="'+t.key+'" novalidate><div class="grid">'+
+          '<div class="field"><label for="m-km-'+t.key+'">Kilométrage</label><input id="m-km-'+t.key+'" type="text" inputmode="numeric" value="'+cur+'"></div>'+
+          '<div class="field"><label for="m-date-'+t.key+'">Date</label><input id="m-date-'+t.key+'" type="date" value="'+iso(new Date())+'"></div>'+
+          '<div class="field"><label for="m-int-'+t.key+'">Tous les (km)</label><input id="m-int-'+t.key+'" type="text" inputmode="numeric" value="'+v.interval+'"></div>'+
+          '</div><p class="error" id="m-err-'+t.key+'" role="alert"></p>'+
+          '<div class="mform-actions"><button class="btn" type="submit">Enregistrer</button><button class="mbtn" type="button" data-cancel="1">Annuler</button></div></form>';
+      }else{
+        html+='<button type="button" class="mbtn" data-open="'+t.key+'">C\'est fait</button>';
+      }
+      html+='</div>';
+    });
+    $("maint").innerHTML=html;
+  }
+  function saveMaint(key,val){
+    maint[key]=val;
+    try{localStorage.setItem(LS_MAINT,JSON.stringify(maint));}catch(e){}
+    if(db){db.doc("entretien/"+key).set(val).catch(function(){});}
+  }
+  $("maint").addEventListener("click",function(ev){
+    var o=ev.target.closest("[data-open]");if(o){maintOpen=o.getAttribute("data-open");renderMaint();return;}
+    if(ev.target.closest("[data-cancel]")){maintOpen=null;renderMaint();}
+  });
+  $("maint").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var f=ev.target,key=f.getAttribute("data-key");
+    var km=num($("m-km-"+key).value),date=$("m-date-"+key).value,itv=num($("m-int-"+key).value);
+    var err=$("m-err-"+key);
+    if(!(km>0)){err.textContent="Entrez le kilométrage, par exemple 499085.";return;}
+    if(!(itv>0)){err.textContent="Entrez l'intervalle en km, par exemple 10000.";return;}
+    saveMaint(key,{km:km,date:date||"",interval:itv});
+    maintOpen=null;renderMaint();
+  });
+
   function lsLoad(){try{var v=JSON.parse(localStorage.getItem(LS_KEY)||"[]");return Array.isArray(v)?v:[];}catch(e){return [];}}
   function lsSave(){try{localStorage.setItem(LS_KEY,JSON.stringify(entries));return true;}catch(e){return false;}}
+  /* Historique de départ : ajouté une seule fois, si ce téléphone n'a encore rien enregistré. */
+  var SEED=[
+    {id:"h1",date:"2026-11-18",km:498474,litres:18.46,montant:300,createdAt:1},
+    {id:"h2",date:"2026-11-22",km:498829,litres:12.31,montant:200,createdAt:2},
+    {id:"h3",date:"2026-11-27",km:499085,litres:18.46,montant:300,createdAt:3}
+  ];
   function localMode(){
-    db=null;entries=lsLoad();loaded=true;
+    var fresh=false;try{fresh=localStorage.getItem(LS_KEY)===null;}catch(e){}
+    db=null;entries=fresh?SEED.slice():lsLoad();if(fresh)lsSave();loaded=true;
     $("status").textContent="Enregistré sur cet appareil uniquement";
     render();
   }
@@ -291,6 +381,10 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
     c.use("db").then(function(ns){
       if(!ns){clearTimeout(slow);localMode();return;}
       db=ns;
+      db.collection("entretien").onSnapshot(function(snap){
+        snap.docs.forEach(function(d){var v=d.data()||{};maint[d.id]={km:+v.km||0,date:typeof v.date==="string"?v.date:"",interval:+v.interval||0};});
+        render();
+      },function(){});
       db.collection("pleins").onSnapshot(function(snap){
         entries=snap.docs.map(function(d){return clean(d.data()||{},d.id);});
         loaded=true;
