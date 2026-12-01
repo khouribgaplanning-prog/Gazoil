@@ -296,33 +296,55 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   /* ---- Entretien ---- */
   var LS_MAINT="suivi-gasoil-entretien";
   var MAINT_TYPES=[
-    {key:"vidange",name:"Vidange + filtre à huile",def:{km:478315,date:"",interval:10000}},
-    {key:"distribution",name:"Courroie de distribution",def:{km:478332,date:"2026-03-10",interval:60000}}
+    {key:"vidange",name:"Vidange + filtre à huile",def:{km:478315,date:"",interval:10000,months:0}},
+    {key:"filtre-gasoil",name:"Filtre à gasoil",def:{km:0,date:"",interval:3000,months:2}},
+    {key:"distribution",name:"Courroie de distribution",def:{km:478332,date:"2026-03-10",interval:60000,months:0}}
   ];
   var maint={},maintOpen=null;
   try{var mv=JSON.parse(localStorage.getItem(LS_MAINT)||"{}");if(mv&&typeof mv==="object")maint=mv;}catch(e){}
   function mGet(k){var t=MAINT_TYPES.filter(function(x){return x.key===k;})[0];var v=maint[k]||{};
-    return {km:+v.km>0?+v.km:t.def.km,date:typeof v.date==="string"?v.date:t.def.date,interval:+v.interval>0?+v.interval:t.def.interval};}
+    return {km:+v.km>0?+v.km:t.def.km,date:typeof v.date==="string"?v.date:t.def.date,
+      interval:+v.interval>0?+v.interval:t.def.interval,months:v.months!=null&&+v.months>=0?+v.months:t.def.months};}
   function currentKm(){
     var m=0;entries.forEach(function(e){if(e.km>m)m=e.km;});
     MAINT_TYPES.forEach(function(t){var v=mGet(t.key);if(v.km>m)m=v.km;});
     return m;
   }
+  function parseD(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2]);}
+  function addMonths(s,n){var d=parseD(s);var day=d.getDate();d.setMonth(d.getMonth()+n);if(d.getDate()<day)d.setDate(0);return d;}
   function renderMaint(){
-    var cur=currentKm(),html="";
+    var cur=currentKm(),html="",today=parseD(iso(new Date()));
     MAINT_TYPES.forEach(function(t){
-      var v=mGet(t.key),next=v.km+v.interval,left=next-cur,done=Math.max(0,Math.min(1,(cur-v.km)/v.interval));
-      var cls=left<0?"late":left<=Math.min(1500,v.interval*0.15)?"soon":"ok";
-      var txt=left<0?"En retard de "+fmt(-left,0)+" km":"Encore "+fmt(left,0)+" km";
-      var color=cls==="late"?"var(--bad)":cls==="soon"?"var(--pump)":"var(--good)";
-      html+='<div class="mrow"><div class="mhead"><span class="mname">'+esc(t.name)+'</span><span class="pill '+cls+'">'+txt+'</span></div>'+
-        '<div class="bar"><i style="width:'+(done*100).toFixed(0)+'%;background:'+color+'"></i></div>'+
-        '<div class="minfo">Fait à '+fmt(v.km,0)+' km'+(v.date?' le '+esc(fmtDate(v.date)):'')+' · tous les '+fmt(v.interval,0)+' km · prochain à '+fmt(next,0)+' km</div>';
+      var v=mGet(t.key),every="tous les "+fmt(v.interval,0)+" km"+(v.months?" ou "+v.months+" mois":"");
+      html+='<div class="mrow"><div class="mhead"><span class="mname">'+esc(t.name)+'</span>';
+      if(!(v.km>0)){
+        html+='<span class="pill soon">À renseigner</span></div>'+
+          '<div class="minfo">'+every.charAt(0).toUpperCase()+every.slice(1)+'. Touchez « C\'est fait » à votre prochain changement.</div>';
+      }else{
+        var next=v.km+v.interval,left=next-cur,frac=(cur-v.km)/v.interval,daysLeft=null,due=null;
+        if(v.months&&v.date){
+          due=addMonths(v.date,v.months);daysLeft=Math.round((due-today)/86400000);
+          var span=Math.max(1,Math.round((due-parseD(v.date))/86400000));
+          frac=Math.max(frac,1-daysLeft/span);
+        }
+        frac=Math.max(0,Math.min(1,frac));
+        var late=left<0||(daysLeft!=null&&daysLeft<0);
+        var soon=!late&&(left<=Math.min(1500,v.interval*0.15)||(daysLeft!=null&&daysLeft<=10));
+        var cls=late?"late":soon?"soon":"ok",txt;
+        if(late){txt=left<0?"En retard de "+fmt(-left,0)+" km":"En retard de "+(-daysLeft)+" j";}
+        else{txt="Encore "+fmt(left,0)+" km"+(daysLeft!=null?" · "+daysLeft+" j":"");}
+        var color=cls==="late"?"var(--bad)":cls==="soon"?"var(--pump)":"var(--good)";
+        html+='<span class="pill '+cls+'">'+txt+'</span></div>'+
+          '<div class="bar"><i style="width:'+(frac*100).toFixed(0)+'%;background:'+color+'"></i></div>'+
+          '<div class="minfo">Fait à '+fmt(v.km,0)+' km'+(v.date?' le '+esc(fmtDate(v.date)):'')+' · '+every+
+          ' · prochain à '+fmt(next,0)+' km'+(due?' ou le '+esc(fmtDate(iso(due))):'')+'</div>';
+      }
       if(maintOpen===t.key){
         html+='<form class="mform" data-key="'+t.key+'" novalidate><div class="grid">'+
           '<div class="field"><label for="m-km-'+t.key+'">Kilométrage</label><input id="m-km-'+t.key+'" type="text" inputmode="numeric" value="'+cur+'"></div>'+
           '<div class="field"><label for="m-date-'+t.key+'">Date</label><input id="m-date-'+t.key+'" type="date" value="'+iso(new Date())+'"></div>'+
           '<div class="field"><label for="m-int-'+t.key+'">Tous les (km)</label><input id="m-int-'+t.key+'" type="text" inputmode="numeric" value="'+v.interval+'"></div>'+
+          '<div class="field"><label for="m-mo-'+t.key+'">Ou tous les (mois)</label><input id="m-mo-'+t.key+'" type="text" inputmode="numeric" placeholder="aucun" value="'+(v.months||"")+'"></div>'+
           '</div><p class="error" id="m-err-'+t.key+'" role="alert"></p>'+
           '<div class="mform-actions"><button class="btn" type="submit">Enregistrer</button><button class="mbtn" type="button" data-cancel="1">Annuler</button></div></form>';
       }else{
@@ -348,7 +370,10 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
     var err=$("m-err-"+key);
     if(!(km>0)){err.textContent="Entrez le kilométrage, par exemple 499085.";return;}
     if(!(itv>0)){err.textContent="Entrez l'intervalle en km, par exemple 10000.";return;}
-    saveMaint(key,{km:km,date:date||"",interval:itv});
+    var moRaw=$("m-mo-"+key).value.trim(),mo=moRaw===""?0:num(moRaw);
+    if(isNaN(mo)||mo<0){err.textContent="Entrez un nombre de mois, par exemple 2, ou laissez vide.";return;}
+    if(mo>0&&!date){err.textContent="Choisissez la date pour le rappel en mois.";return;}
+    saveMaint(key,{km:km,date:date||"",interval:itv,months:Math.round(mo)});
     maintOpen=null;renderMaint();
   });
 
@@ -382,7 +407,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
       if(!ns){clearTimeout(slow);localMode();return;}
       db=ns;
       db.collection("entretien").onSnapshot(function(snap){
-        snap.docs.forEach(function(d){var v=d.data()||{};maint[d.id]={km:+v.km||0,date:typeof v.date==="string"?v.date:"",interval:+v.interval||0};});
+        snap.docs.forEach(function(d){var v=d.data()||{};maint[d.id]={km:+v.km||0,date:typeof v.date==="string"?v.date:"",interval:+v.interval||0,months:v.months!=null?+v.months:null};});
         render();
       },function(){});
       db.collection("pleins").onSnapshot(function(snap){
