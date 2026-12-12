@@ -83,6 +83,8 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
 .calc{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--pump-soft);border-radius:10px;padding:10px 12px}
 .calc span{font-size:14px;font-weight:500}
 .calc b{font-family:var(--font-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;resize:vertical}
+textarea:focus-visible{outline:3px solid var(--pump);outline-offset:2px}
 .hint{font-size:13px;color:var(--muted);margin:0}
 .error{font-size:14px;color:var(--bad);font-weight:500;margin:0}
 .error:empty{display:none}
@@ -97,6 +99,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
 .row .conso small{font-size:13px;color:var(--muted);font-weight:500}
 .row .detail{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .del{font:inherit;font-size:13px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:5px 10px;cursor:pointer;justify-self:end}
+#bkRestore.confirm{border-color:var(--bad);color:var(--bad)}
 .del.confirm{border-color:var(--bad);color:var(--bad);font-weight:600}
 .maint{display:flex;flex-direction:column;gap:0}
 .mrow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
@@ -178,6 +181,17 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   <section class="card" aria-labelledby="h-hist">
     <h2 id="h-hist">Historique</h2>
     <ul class="list" id="list"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-save">
+    <h2 id="h-save">Sauvegarde</h2>
+    <p class="hint">Avant de changer de téléphone, copiez votre sauvegarde et gardez-la (dans WhatsApp, Notes ou un e-mail à vous-même). Sur le nouveau téléphone, collez-la ici et touchez « Restaurer ».</p>
+    <button type="button" class="btn" id="bkCopy">Copier ma sauvegarde</button>
+    <p class="hint" id="bkMsg" role="status"></p>
+    <div class="field"><label for="bkText">Coller une sauvegarde</label>
+      <textarea id="bkText" rows="3" placeholder="Collez ici le texte de votre sauvegarde"></textarea></div>
+    <p class="error" id="bkErr" role="alert"></p>
+    <button type="button" class="mbtn" id="bkRestore">Restaurer</button>
   </section>
 </div>
 
@@ -296,8 +310,8 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   /* ---- Entretien ---- */
   var LS_MAINT="suivi-gasoil-entretien";
   var MAINT_TYPES=[
-    {key:"vidange",name:"Vidange + filtre à huile",def:{km:478315,date:"",interval:10000,months:0}},
-    {key:"filtre-gasoil",name:"Filtre à gasoil",def:{km:0,date:"",interval:3000,months:2}},
+    {key:"vidange",name:"Vidange + filtre à huile",def:{km:499385,date:"2026-12-02",interval:10000,months:0}},
+    {key:"filtre-gasoil",name:"Filtre à gasoil",def:{km:499385,date:"2026-12-02",interval:3000,months:2}},
     {key:"distribution",name:"Courroie de distribution",def:{km:478332,date:"2026-03-10",interval:60000,months:0}}
   ];
   var maint={},maintOpen=null;
@@ -383,7 +397,10 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
   var SEED=[
     {id:"h1",date:"2026-11-18",km:498474,litres:18.46,montant:300,createdAt:1},
     {id:"h2",date:"2026-11-22",km:498829,litres:12.31,montant:200,createdAt:2},
-    {id:"h3",date:"2026-11-27",km:499085,litres:18.46,montant:300,createdAt:3}
+    {id:"h3",date:"2026-11-27",km:499085,litres:18.46,montant:300,createdAt:3},
+    {id:"h4",date:"2026-12-02",km:499385,litres:13.11,montant:200,createdAt:4},
+    {id:"h5",date:"2026-12-05",km:499663,litres:13.11,montant:200,createdAt:5},
+    {id:"h6",date:"2026-12-10",km:499813,litres:13.11,montant:200,createdAt:6}
   ];
   function localMode(){
     var fresh=false;try{fresh=localStorage.getItem(LS_KEY)===null;}catch(e){}
@@ -479,6 +496,39 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--pump);outline-o
     clearTimeout(confirmTimer);confirmId=null;
     if(db){db.collection("pleins").doc(id).delete().catch(function(){$("error").textContent="La suppression a échoué. Réessayez.";});}
     else{entries=entries.filter(function(e){return e.id!==id;});lsSave();render();}
+  });
+
+  /* ---- Sauvegarde / restauration ---- */
+  function backupText(){
+    return "SUIVI-GASOIL:"+JSON.stringify({v:1,pleins:entries.map(function(e){return {id:e.id,date:e.date,km:e.km,litres:e.litres,montant:e.montant,createdAt:e.createdAt||0};}),entretien:maint});
+  }
+  $("bkCopy").addEventListener("click",function(){
+    var t=backupText(),msg=$("bkMsg");
+    var done=function(){msg.textContent="Sauvegarde copiée ("+entries.length+" passages). Collez-la dans WhatsApp ou Notes pour la garder.";};
+    try{
+      navigator.clipboard.writeText(t).then(done,function(){$("bkText").value=t;$("bkText").select();msg.textContent="Copie automatique refusée : le texte est dans la case ci-dessous, copiez-le à la main.";});
+    }catch(e){$("bkText").value=t;msg.textContent="Le texte est dans la case ci-dessous, copiez-le à la main.";}
+  });
+  var bkArmed=false,bkTimer=null;
+  $("bkRestore").addEventListener("click",function(){
+    var err=$("bkErr"),btn=$("bkRestore");err.textContent="";
+    var raw=$("bkText").value.trim(),data=null;
+    try{data=JSON.parse(raw.replace(/^SUIVI-GASOIL:/,""));}catch(e){}
+    if(!data||!Array.isArray(data.pleins)){err.textContent="Ce texte n'est pas une sauvegarde valide. Collez tout le texte copié, qui commence par SUIVI-GASOIL.";return;}
+    if(!bkArmed){bkArmed=true;btn.textContent="Confirmer : remplacer par "+data.pleins.length+" passages";btn.classList.add("confirm");
+      bkTimer=setTimeout(function(){bkArmed=false;btn.textContent="Restaurer";btn.classList.remove("confirm");},5000);return;}
+    clearTimeout(bkTimer);bkArmed=false;btn.textContent="Restaurer";btn.classList.remove("confirm");
+    var list=data.pleins.map(function(e,i){var c=clean(e,String(e.id||("r"+i)));c.createdAt=+e.createdAt||i;return c;}).filter(function(e){return e.km>0&&e.litres>0;});
+    if(data.entretien&&typeof data.entretien==="object"){Object.keys(data.entretien).forEach(function(k){var v=data.entretien[k]||{};saveMaint(k,{km:+v.km||0,date:typeof v.date==="string"?v.date:"",interval:+v.interval||0,months:v.months!=null?+v.months:0});});}
+    if(db){
+      var col=db.collection("pleins"),i=0;
+      (function next(){
+        if(i>=list.length){$("bkMsg").textContent="Sauvegarde restaurée.";$("bkText").value="";return;}
+        var e=list[i++];col.doc(e.id).set({date:e.date,km:e.km,litres:e.litres,montant:e.montant,createdAt:e.createdAt}).then(next,function(){err.textContent="La restauration s'est arrêtée. Vérifiez la connexion puis réessayez.";});
+      })();
+    }else{
+      entries=list;lsSave();render();$("bkMsg").textContent="Sauvegarde restaurée : "+list.length+" passages.";$("bkText").value="";
+    }
   });
 
   start();
