@@ -229,14 +229,14 @@ textarea:focus-visible{outline:3px solid var(--pump);outline-offset:2px}
       else rows.push(Object.assign({},e,{montant:e.montant||0,count:1}));
     });
     /* Sans plein complet : le gasoil mis à un passage est consommé jusqu'au passage suivant.
-       Conso d'un trajet = litres du passage précédent / km roulés depuis. */
+       Chaque ligne montre SES litres et les km roulés avec eux : conso = litres / km jusqu'au passage suivant. */
     var totL=0,totD=0,totM=0;
     for(var i=0;i<rows.length;i++){
       var r=rows[i];
-      r.conso=null;r.dist=null;
-      if(i>0){
-        var prev=rows[i-1],d=r.km-prev.km;
-        if(d>0){r.dist=d;if(d>=MIN_TRIP_KM)r.conso=prev.litres/d*100;totL+=prev.litres;totD+=d;totM+=prev.montant;}
+      r.conso=null;r.dist=null;r.current=(i===rows.length-1);
+      if(i<rows.length-1){
+        var d=rows[i+1].km-r.km;
+        if(d>0){r.dist=d;if(d>=MIN_TRIP_KM)r.conso=r.litres/d*100;totL+=r.litres;totD+=d;totM+=r.montant;}
       }
     }
     var now=new Date(),ym=iso(now).slice(0,7),month=0;
@@ -297,8 +297,8 @@ textarea:focus-visible{outline:3px solid var(--pump);outline-offset:2px}
     c.rows.slice().reverse().forEach(function(r){
       var price=r.montant>0&&r.litres>0?" · "+fmt(r.montant/r.litres,2)+" DH/L":"";
       html+='<li class="row"><div><span class="date">'+esc(fmtDate(r.date))+'</span>'+(isExample?'<span class="tag">Exemple</span>':'')+
-        '<div class="km">'+fmt(r.km,0)+' km'+(r.dist?' · +'+fmt(r.dist,0)+' km':'')+'</div></div>'+
-        '<div class="conso">'+(r.conso!=null?fmt(r.conso,1)+' <small>L/100</small>':(r.dist?'<small>trajet trop court</small>':'<small>départ</small>'))+'</div>'+
+        '<div class="km">'+fmt(r.km,0)+' km'+(r.dist?' · '+fmt(r.dist,0)+' km roulés avec':'')+'</div></div>'+
+        '<div class="conso">'+(r.conso!=null?fmt(r.conso,1)+' <small>L/100</small>':(r.current?'<small>en cours</small>':'<small>trajet trop court</small>'))+'</div>'+
         '<div class="detail">'+fmt(r.litres,1)+' L'+(r.count>1?' ('+r.count+' passages)':'')+(r.montant>0?' · '+fmt(r.montant,0)+' DH':'')+price+'</div>'+
         (isExample?'<span></span>':'<button type="button" class="del'+(confirmId===r.id?' confirm':'')+'" data-id="'+esc(r.id)+'">'+(confirmId===r.id?'Confirmer la suppression':'Supprimer')+'</button>')+
         '</li>';
@@ -400,7 +400,9 @@ textarea:focus-visible{outline:3px solid var(--pump);outline-offset:2px}
     {id:"h3",date:"2026-11-27",km:499085,litres:18.46,montant:300,createdAt:3},
     {id:"h4",date:"2026-12-02",km:499385,litres:13.11,montant:200,createdAt:4},
     {id:"h5",date:"2026-12-05",km:499663,litres:13.11,montant:200,createdAt:5},
-    {id:"h6",date:"2026-12-10",km:499813,litres:13.11,montant:200,createdAt:6}
+    {id:"h6",date:"2026-12-10",km:499813,litres:13.11,montant:200,createdAt:6},
+    {id:"h7",date:"2026-12-13",km:500109,litres:16.39,montant:250,createdAt:7},
+    {id:"h8",date:"2026-12-15",km:500451,litres:19.67,montant:300,createdAt:8}
   ];
   function localMode(){
     var fresh=false;try{fresh=localStorage.getItem(LS_KEY)===null;}catch(e){}
